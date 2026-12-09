@@ -6478,7 +6478,11 @@ class AppApiControllerV3 extends Controller
                 $checkoutUrl = URL::temporarySignedRoute(
                     'paypal.custom.checkout',
                     now()->addMinutes(30),
-                    ['pending' => $pending->id]
+                    // ['pending' => $pending->id]
+                    [
+                        'planPrice' => $planPrice->id,
+                        'pending'   => $pending->id,
+                    ]
                 );
 
                 return response()->json([

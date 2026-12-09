@@ -1,358 +1,341 @@
+
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
+    <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Secure Checkout</title>
 
+    <title>Subscribe | XYZ Players</title>
 
+    <!-- Bootstrap 5 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
-    <style>
-        * {
-            box-sizing: border-box;
-        }
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
-        body {
-            margin: 0;
-            padding: 25px 15px;
-            background: #f4f6f9;
-            font-family: Arial, sans-serif;
-            color: #222;
-        }
-
-        .checkout {
-            max-width: 640px;
-            margin: 30px auto;
-            padding: 25px;
-            background: #fff;
-            border-radius: 12px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, .07);
-        }
-
-        h2 {
-            margin: 0 0 8px;
-            font-size: 23px;
-        }
-
-        .subtitle {
-            color: #777;
-            font-size: 13px;
-            margin-bottom: 22px;
-        }
-
-        .field {
-            margin-bottom: 15px;
-        }
-
-        label {
-            display: block;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 7px;
-        }
-
-        input {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid #ddd;
-            border-radius: 7px;
-            outline: none;
-            font-size: 14px;
-        }
-
-        input:focus {
-            border-color: #183b63;
-        }
-
-        #card-fields {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-        }
-
-        #pay-button {
-            width: 100%;
-            padding: 14px;
-            border: 0;
-            border-radius: 7px;
-            background: #02244a;
-            color: white;
-            font-size: 15px;
-            font-weight: 600;
-            cursor: pointer;
-            margin-top: 20px;
-        }
-
-        #pay-button:disabled {
-            opacity: .6;
-            cursor: not-allowed;
-        }
-
-
-        /* .paypal-field {
-            width: 100%;
-            height: 45px;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 7px;
-            background: #fff;
-        } */
-
-        .paypal-field:focus-within {
-            border-color: #183b63;
-        }
-
-        .secure {
-            text-align: center;
-            font-size: 12px;
-            color: #888;
-            margin-top: 15px;
-        }
-    </style>
-    <script
-        src="https://www.paypal.com/sdk/js?client-id={{ config('services.paypal.client_id') }}&components=card-fields&currency=USD">
-    </script>
-
-    <script>
-        window.addEventListener('load', function() {
-
-            console.log('PayPal SDK:', window.paypal);
-            console.log('CardFields:', typeof window.paypal?.CardFields);
-
-            if (window.paypal?.CardFields) {
-                console.log('Card Fields API available');
-            } else {
-                console.error('PayPal Card Fields API not loaded');
-            }
-
-        });
-    </script>
+    <link rel="stylesheet" href="{{ asset('assets/style.css') }}">
+    
 </head>
 
 <body>
 
-    <div class="checkout">
+<div class="checkout-page">
 
-        <h2>Complete Your Subscription</h2>
-        <p class="subtitle">Enter your payment details securely.</p>
+    <!-- HEADER -->
+    <nav class="navbar bg-white border-bottom py-3">
+        <div class="container">
+            <a href="#" class="navbar-brand fw-bold text-primary fs-4">
+                <span class="brand-icon me-2">
+                    {{-- <i class="bi bi-play-fill"></i> --}}
+                    <img src="{{ asset('frontend/images/logo-80.png') }}" alt="Logo">
+                </span>
+                XYZ <span class="text-dark">Players</span>
+            </a>
 
-        <form id="checkout-form">
-            <div id="card-fields" class="row">
+            <div class="text-secondary small">
+                <i class="bi bi-shield-lock-fill text-success me-1"></i>
+                Secure Checkout
+            </div>
+        </div>
+    </nav>
 
-                <div class="col-md-6">
-                    <!-- PayPal secure card fields will render here -->
-                    <div class="field">
-                        <label>Cardholder Name</label>
-                        <div id="card-name-field-container" class="paypal-field"></div>
+    @if($config['mode'] !== 'live')
+        <div class="text-center mt-3">
+            <span class="badge text-bg-warning">
+                Sandbox Test Mode
+            </span>
+        </div>
+    @endif
+
+    @if($error)
+
+        <div class="container py-5">
+            <div class="alert alert-danger mx-auto" style="max-width:550px">
+                <i class="bi bi-exclamation-circle me-2"></i>
+                {{ $error }}
+            </div>
+        </div>
+
+    @else
+
+        <main class="container checkout-container">
+
+            <div class="row g-4 g-lg-5 align-items-center">
+
+                <!-- PLAN INTRODUCTION -->
+                <div class="col-lg-6">
+
+                    <span class="text-primary fw-bold small text-uppercase">
+                        Welcome to XYZ Players
+                    </span>
+
+                    <h1 class="display-5 fw-bold mt-3 mb-3">
+                        Enjoy more with
+                        <span class="text-primary">XYZ Players.</span>
+                    </h1>
+
+                    <p class="text-secondary lh-lg mb-4">
+                        Choose your subscription plan and enjoy access
+                        to your selected XYZ Players package.
+                        Complete your secure payment to get started.
+                    </p>
+
+                    <!-- SELECTED PLAN -->
+                    <div class="card plan-card border-0 shadow-sm">
+
+                        <div class="card-body p-4">
+
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div>
+                                    <span class="text-primary small fw-bold">
+                                        YOUR SELECTED PLAN
+                                    </span>
+
+                                    <h4 class="fw-bold mt-2 mb-0">
+                                        {{ $plan['name'] }}
+                                    </h4>
+                                </div>
+
+                                <div class="plan-icon">
+                                    <i class="bi bi-check-lg"></i>
+                                </div>
+                            </div>
+
+                            <p class="text-secondary small lh-lg">
+                                {{ $plan['description'] ?: 'Your selected XYZ Players subscription. Enjoy your plan with secure billing.' }}
+                            </p>
+
+                            <div class="d-flex align-items-baseline gap-2 mb-3">
+                                <h2 class="fw-bold text-primary mb-0">
+                                    {{ $plan['amount'] }}
+                                    {{ $plan['currency'] }}
+                                </h2>
+
+                                <span class="text-secondary small">
+                                    / {{ ucfirst(str_replace('_', ' ', $plan['payment_type'])) }}
+                                </span>
+                            </div>
+
+                            <hr class="border-light-subtle">
+
+                            <div class="d-flex flex-column gap-3">
+
+                                <div class="d-flex gap-2 align-items-center small">
+                                    <i class="bi bi-check-circle-fill text-success"></i>
+                                    Secure debit and credit card payment
+                                </div>
+
+                                <div class="d-flex gap-2 align-items-center small">
+                                    <i class="bi bi-check-circle-fill text-success"></i>
+                                    Selected subscription billing interval
+                                </div>
+
+                                <div class="d-flex gap-2 align-items-center small">
+                                    <i class="bi bi-check-circle-fill text-success"></i>
+                                    Secure payment processing by PayPal
+                                </div>
+
+                                <div class="d-flex gap-2 align-items-center small">
+                                    <i class="bi bi-check-circle-fill text-success"></i>
+                                    Manage your subscription anytime
+                                </div>
+
+                            </div>
+
+                        </div>
                     </div>
-                </div>
 
+                    <!-- SECURITY INFO -->
+                    <div class="security-box mt-4 d-flex gap-3 align-items-start">
+                        <i class="bi bi-shield-check fs-3 text-primary"></i>
 
-                <div class="col-md-6">
-                    <div class="field">
-                        <label>Card Number</label>
-                        <div id="card-number-field-container" class="paypal-field"></div>
+                        <div>
+                            <h6 class="fw-bold mb-1">
+                                Your payment is protected
+                            </h6>
+
+                            <p class="text-secondary small mb-0">
+                                Your card details are securely handled by PayPal
+                                and are never stored on our server.
+                            </p>
+                        </div>
                     </div>
+
                 </div>
 
 
-                <div class="field">
-                    <label>Expiry Date</label>
-                    <div id="card-expiry-field-container" class="paypal-field"></div>
+                <!-- PAYMENT FORM -->
+                <div class="col-lg-6">
+
+                    <div class="card payment-card border-0 shadow">
+
+                        <div class="card-body p-4 p-md-5">
+
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+
+                                <div>
+                                    <span class="text-primary fw-bold small">
+                                        CHECKOUT
+                                    </span>
+
+                                    <h3 class="fw-bold mt-2 mb-1">
+                                        Payment details
+                                    </h3>
+
+                                    <p class="text-secondary small mb-0">
+                                        Enter your details to continue.
+                                    </p>
+                                </div>
+
+                                <div class="paypal-brand">
+                                    <span class="paypal-p"><i class="bi bi-paypal"></i></span>
+                                    PayPal
+                                </div>
+
+                            </div>
+
+                            <form id="card-form" novalidate>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small">
+                                        Email address
+                                    </label>
+
+                                    <input
+                                        type="email"
+                                        id="email"
+                                        class="form-control form-control-lg"
+                                        autocomplete="email"
+                                        placeholder="you@example.com"
+                                        required
+                                    >
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small">
+                                        Name on card
+                                    </label>
+
+                                    <div id="card-name" class="card-input"></div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small">
+                                        Card number
+                                    </label>
+
+                                    <div id="card-number" class="card-input"></div>
+                                </div>
+
+                                <div class="row g-3">
+
+                                    <div class="col-6">
+                                        <label class="form-label fw-semibold small">
+                                            Expiry date
+                                        </label>
+
+                                        <div id="card-expiry" class="card-input"></div>
+                                    </div>
+
+                                    <div class="col-6">
+                                        <label class="form-label fw-semibold small">
+                                            Security code
+                                        </label>
+
+                                        <div id="card-cvv" class="card-input"></div>
+                                    </div>
+
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-lg w-100 mt-4 fw-semibold"
+                                    id="pay-button"
+                                >
+                                    <i class="bi bi-lock-fill me-2"></i>
+                                    Subscribe {{ $plan['amount'] }}
+                                    {{ $plan['currency'] }}
+                                </button>
+
+                                <p
+                                    id="msg"
+                                    class="msg mt-3"
+                                    role="status"
+                                    @if(!$cancelled) hidden @endif
+                                >
+                                    @if($cancelled)
+                                        Payment cancelled. You have not been charged.
+                                    @endif
+                                </p>
+
+                            </form>
+
+                            <div class="text-center mt-4 pt-3 border-top">
+
+                                <div class="text-success small fw-semibold mb-2">
+                                    <i class="bi bi-shield-lock-fill me-1"></i>
+                                    Encrypted & secure payment
+                                </div>
+
+                                <p class="text-secondary small mb-0">
+                                    Your payment information is processed securely.
+                                    Please review the recurring billing terms before subscribing.
+                                </p>
+
+                            </div>
+
+                        </div>
+                    </div>
+
                 </div>
 
-                <div class="field">
-                    <label>CVV</label>
-                    <div id="card-cvv-field-container" class="paypal-field"></div>
-                </div>
             </div>
 
-            <button type="button" id="pay-button">
-                Subscribe Now
-            </button>
+        </main>
 
-        </form>
+    @endif
 
-        <p class="secure">🔒 Secure payment powered by PayPal</p>
+    <!-- FOOTER -->
+    <footer class="border-top bg-white py-3 mt-auto">
+        <div class="container d-flex flex-wrap justify-content-between gap-2">
+            <span class="text-secondary small">
+                © {{ date('Y') }} XYZ Players. All rights reserved.
+            </span>
 
-    </div>
+            <span class="text-secondary small">
+                <i class="bi bi-shield-lock me-1"></i>
+                Secure checkout powered by PayPal
+            </span>
+        </div>
+    </footer>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-
-            if (!window.paypal || !window.paypal.CardFields) {
-                console.error('PayPal Card Fields SDK not loaded.');
-                return;
-            }
-
-
-            const cardFields = paypal.CardFields({
-
-                createVaultSetupToken: async function() {
-
-                    const response = await fetch(
-                        "{{ route('paypal.card.setup-token') }}", {
-                            method: 'POST',
-                            headers: {
-                                'X-CSRF-TOKEN': document.querySelector(
-                                    'meta[name="csrf-token"]'
-                                ).content,
-                                'Accept': 'application/json'
-                            }
-                        }
-                    );
-
-                    const result = await response.json();
-
-                    if (!response.ok || !result.success) {
-                        throw new Error(
-                            result.message || 'Unable to create setup token.'
-                        );
-                    }
-
-                    console.log('Setup Token Created');
-
-                    return result.token;
-                },
+</div>
 
 
+@if(!$error)
 
-                onApprove: async function(data) {
+<script>
+    window.CARD = @json([
+        'ref' => $ref,
+        'planId' => $plan['id'],
+        'pending_id' => $pendingId
+    ])
+</script>
 
-                    const button = document.getElementById('pay-button');
+<script src="{{ $sdkUrl }}"
+    onerror="
+        var m = document.getElementById('msg');
+        m.hidden = false;
+        m.className = 'msg alert alert-danger';
+        m.textContent = 'PayPal could not load. Check your internet connection.';
+    ">
+</script>
 
-                    try {
+<script src="{{ asset('assets/card.js') }}"></script>
 
-                        button.disabled = true;
-                        button.textContent = 'Saving Payment Method...';
-
-                        console.log('Vault Approved:', data);
-
-                        // STEP 1: Generate Permanent Payment Token
-                        const tokenResponse = await fetch(
-                            "{{ route('paypal.card.payment-token') }}", {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                    'X-CSRF-TOKEN': document.querySelector(
-                                        'meta[name="csrf-token"]'
-                                    ).content,
-                                    'Accept': 'application/json'
-                                },
-                                body: JSON.stringify({
-                                    vaultSetupToken: data.vaultSetupToken
-                                })
-                            }
-                        );
-
-                        const tokenResult = await tokenResponse.json();
-
-                        if (!tokenResponse.ok || !tokenResult.success) {
-                            throw new Error(
-                                tokenResult.message || 'Unable to save payment method.'
-                            );
-                        }
-
-                        console.log('Payment Token:', tokenResult.payment_token);
-                        console.log('Customer ID:', tokenResult.customer_id);
-
-
-                        // STEP 2: Complete Subscription & Process First Payment
-                        button.textContent = 'Processing Payment...';
-
-                        const paymentResponse = await fetch(
-                            "{{ route('paypal.card.complete-subscription', ['pending' => $pending->id]) }}", {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                    'X-CSRF-TOKEN': document.querySelector(
-                                        'meta[name="csrf-token"]'
-                                    ).content,
-                                    'Accept': 'application/json'
-                                },
-                                body: JSON.stringify({
-                                    payment_token: tokenResult.payment_token,
-                                    customer_id: tokenResult.customer_id
-                                })
-                            }
-                        );
-
-                        const paymentResult = await paymentResponse.json();
-
-                        if (!paymentResponse.ok || !paymentResult.success) {
-                            throw new Error(
-                                paymentResult.message || 'Subscription payment failed.'
-                            );
-                        }
-
-                        console.log('Subscription Completed:', paymentResult);
-
-                        button.textContent = 'Subscription Successful!';
-
-                        alert('Your subscription has been activated successfully!');
-
-                        // Redirect to success page if provided
-                        if (paymentResult.redirect_url) {
-                            window.location.href = paymentResult.redirect_url;
-                        }
-
-                    } catch (error) {
-
-                        console.error('Subscription Error:', error);
-
-                        alert(error.message || 'Something went wrong.');
-
-                        button.disabled = false;
-                        button.textContent = 'Subscribe Now';
-                    }
-                },
-
-
-                onError: function(error) {
-                    console.error('PayPal Card Fields Error:', error);
-                    alert(error.message || 'Payment setup failed.');
-                }
-
-            });
-
-            if (cardFields.isEligible()) {
-
-                cardFields.NameField().render('#card-name-field-container');
-                cardFields.NumberField().render('#card-number-field-container');
-                cardFields.ExpiryField().render('#card-expiry-field-container');
-                cardFields.CVVField().render('#card-cvv-field-container');
-
-                document.getElementById('pay-button').addEventListener(
-                    'click',
-                    async function() {
-
-                        const button = this;
-
-                        button.disabled = true;
-                        button.textContent = 'Processing...';
-
-                        try {
-                            await cardFields.submit();
-                        } catch (error) {
-                            console.error(error);
-                            alert(error.message || 'Unable to save card.');
-
-                            button.disabled = false;
-                            button.textContent = 'Subscribe Now';
-                        }
-                    }
-                );
-
-            } else {
-                console.error('PayPal Card Fields are not eligible.');
-            }
-
-
-        });
-    </script>
+@endif
 
 </body>
-
 </html>

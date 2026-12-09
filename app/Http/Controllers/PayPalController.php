@@ -1427,8 +1427,608 @@ class PayPalController extends Controller
 
 
 
-    public function customCheckout(PendingSubscription $pending)
+    
+    public function customCheckout(Request $request, $planPriceId)
     {
-        return view('paypal.checkout', compact('pending'));
+        // 1. Get selected plan price
+        $planPrice = PlanPrice::findOrFail($planPriceId);
+
+        // 2. Get pending subscription
+        $pendingId = $request->query('pending');
+
+        $pending = PendingSubscription::findOrFail($pendingId);
+
+        // 3. Validate pending subscription
+        if (
+            (int) $pending->plan_price_id !== (int) $planPrice->id ||
+            (int) $pending->plan_id !== (int) $planPrice->plan_id
+        ) {
+            abort(403, 'Invalid subscription request.');
+        }
+
+        // 4. Get actual package details
+        $packagePlan = PackagePlan::findOrFail($planPrice->plan_id);
+
+        // 5. Validate PayPal plan
+        if (empty($planPrice->paypal_plan_id)) {
+            abort(404, 'PayPal plan not found.');
+        }
+
+        // 6. Prepare plan information
+        $plan = [
+            'id'           => $planPrice->paypal_plan_id,
+            'name'         => $packagePlan->name,
+            'description'  => $packagePlan->short_desc ?? '',
+            'amount'       => number_format((float) $planPrice->price, 2, '.', ''),
+            'currency'     => 'USD',
+            'period'       => $planPrice->days,
+            'payment_type' => $planPrice->payment_type,
+            'trial'        => '',
+            'status'       => 'ACTIVE',
+        ];
+
+        // 7. PayPal configuration
+        $config = [
+            'client_id' => config('services.paypal.client_id'),
+            'mode'      => config('services.paypal.mode', 'live'),
+        ];
+
+        $error = null;
+
+        if (empty($config['client_id'])) {
+            $error = 'PayPal Client ID is not configured.';
+        }
+
+        // 8. Other checkout details
+        $ref = preg_replace(
+            '/[^a-zA-Z0-9_-]/',
+            '',
+            (string) $request->query('ref', '')
+        );
+
+        $ref = substr($ref, 0, 64);
+
+        $cancelled = $request->boolean('cancelled');
+
+        // 9. PayPal SDK URL
+        $sdkUrl = 'https://www.paypal.com/sdk/js?' . http_build_query([
+            'client-id'  => $config['client_id'],
+            'components' => 'card-fields',
+            'intent'     => 'capture',
+            'currency'   => $plan['currency'],
+        ]);
+
+        return view('paypal.checkout', compact(
+            'config',
+            'plan',
+            'ref',
+            'cancelled',
+            'error',
+            'sdkUrl',
+            'pendingId'
+        ));
+    }
+
+
+
+    public function createCardOrder(Request $request)
+    {
+        $validated = $request->validate([
+            'pending_id' => 'required|integer',
+            'email'      => 'nullable|email',
+            'ref'        => 'nullable|string|max:64',
+        ]);
+
+        try {
+
+            // 1. Find pending subscription
+            $pending = PendingSubscription::find(
+                $validated['pending_id']
+            );
+
+            if (!$pending) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Pending subscription not found.',
+                ], 404);
+            }
+
+            // 2. Find plan price from database
+            $planPrice = PlanPrice::where('id', $pending->plan_price_id)
+                ->where('plan_id', $pending->plan_id)
+                ->first();
+
+            if (!$planPrice || empty($planPrice->paypal_plan_id)) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Invalid subscription plan.',
+                ], 422);
+            }
+
+            // 3. Get PayPal access token
+            $paypal = new PayPalService();
+
+            $token = $paypal->getAccessToken();
+
+            if (!$token) {
+                throw new \Exception('Unable to get PayPal access token.');
+            }
+
+            $amount = number_format((float) $planPrice->price, 2, '.', '');
+            // $amount = number_format((float) 2, 2, '.', '');
+            
+
+            // 5. Create PayPal order
+            $response = Http::withToken($token)
+                ->acceptJson()
+                ->asJson()
+                ->timeout(30)
+                ->post(
+                    config('services.paypal.base_url') . '/v2/checkout/orders',
+                    [
+                        'intent' => 'CAPTURE',
+
+                        'purchase_units' => [
+                            [
+                                'custom_id' => (string) $pending->id,
+
+                                'description' => 'Subscription Payment',
+
+                                'amount' => [
+                                    'currency_code' => 'USD',
+                                    'value' => $amount,
+                                ],
+                            ],
+                        ],
+
+                        // Save card in PayPal Vault after successful capture
+                        'payment_source' => [
+                            'card' => [
+                                'attributes' => [
+                                    'vault' => [
+                                        'store_in_vault' => 'ON_SUCCESS',
+                                    ],
+
+                                    'verification' => [
+                                        'method' => 'SCA_WHEN_REQUIRED',
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ]
+                );
+
+            // 6. Check PayPal response
+            if (!$response->successful()) {
+
+                \Log::error('PayPal card order creation failed', [
+                    'pending_id' => $pending->id,
+                    'status' => $response->status(),
+                    'response' => $response->json(),
+                ]);
+
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Unable to create PayPal order.',
+                ], 502);
+            }
+
+            $data = $response->json();
+
+            if (empty($data['id'])) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'PayPal order ID not received.',
+                ], 502);
+            }
+
+            \Log::info('PayPal card order created', [
+                'pending_id' => $pending->id,
+                'order_id' => $data['id'],
+                'amount' => $amount,
+            ]);
+
+            // 7. Return order ID to Card Fields
+            return response()->json([
+                'ok' => true,
+                'id' => $data['id'],
+            ]);
+
+        } catch (\Throwable $e) {
+
+            report($e);
+
+            return response()->json([
+                'ok' => false,
+                'error' => 'Unable to start card payment. Please try again.',
+            ], 500);
+        }
+    }
+
+
+    public function captureCardSubscription(Request $request)
+    {
+        $validated = $request->validate([
+            'orderID' => ['required', 'string', 'regex:/^[A-Z0-9]{10,40}$/'],
+        ]);
+
+        $orderId = $validated['orderID'];
+
+        try {
+            $paypal = new PayPalService();
+            $accessToken = $paypal->getAccessToken();
+
+            $baseUrl = config('services.paypal.base_url');
+
+            /*
+            |--------------------------------------------------------------------------
+            | 1. Fetch PayPal Order
+            |--------------------------------------------------------------------------
+            */
+
+            $orderResponse = Http::withToken($accessToken)
+                ->acceptJson()
+                ->timeout(30)
+                ->get($baseUrl . "/v2/checkout/orders/{$orderId}");
+
+            if (!$orderResponse->successful()) {
+                \Log::error('PayPal Card Order Fetch Failed', [
+                    'order_id' => $orderId,
+                    'response' => $orderResponse->json(),
+                ]);
+
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Unable to verify your payment.',
+                ], 422);
+            }
+
+            $order = $orderResponse->json();
+
+            /*
+            |--------------------------------------------------------------------------
+            | 2. Get Pending Subscription
+            |--------------------------------------------------------------------------
+            */
+
+            $pendingId = data_get($order, 'purchase_units.0.custom_id');
+
+            if (!$pendingId || !ctype_digit((string) $pendingId)) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Invalid subscription reference.',
+                ], 400);
+            }
+
+            $pending = PendingSubscription::find($pendingId);
+
+            if (!$pending) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Pending subscription not found.',
+                ], 404);
+            }
+
+            $user = ClientUser::find($pending->user_id);
+
+            $planPrice = PlanPrice::find($pending->plan_price_id);
+
+            if (!$user || !$planPrice) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'User or subscription plan not found.',
+                ], 404);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 3. Verify Amount and Currency
+            |--------------------------------------------------------------------------
+            */
+
+
+            $expectedAmount = number_format((float) $planPrice->price, 2, '.', ''); // Use actual plan price for production
+            // $expectedAmount = number_format((float) 2, 2, '.', ''); // Use actual plan price for production
+
+            $actualAmount = (string) data_get(
+                $order,
+                'purchase_units.0.amount.value',
+                ''
+            );
+
+            $currency = data_get(
+                $order,
+                'purchase_units.0.amount.currency_code'
+            );
+
+            if (
+                $actualAmount !== $expectedAmount ||
+                $currency !== 'USD'
+            ) {
+                \Log::error('PayPal Card Amount Mismatch', [
+                    'order_id' => $orderId,
+                    'expected' => $expectedAmount,
+                    'actual' => $actualAmount,
+                    'currency' => $currency,
+                ]);
+
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'The payment amount does not match the selected plan.',
+                ], 409);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 4. Check 3D Secure
+            |--------------------------------------------------------------------------
+            */
+
+            $auth = data_get(
+                $order,
+                'payment_source.card.authentication_result',
+                []
+            );
+
+            $liability = $auth['liability_shift'] ?? '';
+            $authStatus = data_get(
+                $auth,
+                'three_d_secure.authentication_status',
+                ''
+            );
+
+            if (
+                $liability === 'UNKNOWN' ||
+                (
+                    $liability === 'NO' &&
+                    in_array($authStatus, ['N', 'R'], true)
+                )
+            ) {
+                \Log::warning('PayPal 3DS Verification Failed', [
+                    'order_id' => $orderId,
+                    'liability' => $liability,
+                    'auth_status' => $authStatus,
+                ]);
+
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Your bank could not verify this card. Please try another card.',
+                ], 402);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 5. Capture Order
+            |--------------------------------------------------------------------------
+            */
+
+            if (($order['status'] ?? '') === 'COMPLETED') {
+                $captureData = $order;
+            } else {
+                $captureResponse = Http::withToken($accessToken)
+                    ->acceptJson()
+                    ->withHeaders([
+                        'PayPal-Request-Id' => 'card-capture-' . $orderId,
+                    ])
+                    ->timeout(30)
+                    ->withBody('{}', 'application/json')
+                    ->post(
+                        $baseUrl . "/v2/checkout/orders/{$orderId}/capture"
+                    );
+
+                if (!$captureResponse->successful()) {
+                    \Log::error('PayPal Card Capture Failed', [
+                        'order_id' => $orderId,
+                        'response' => $captureResponse->json(),
+                    ]);
+
+                    return response()->json([
+                        'ok' => false,
+                        'error' => 'Unable to capture your card payment.',
+                    ], 402);
+                }
+
+                $captureData = $captureResponse->json();
+            }
+
+            $capture = data_get(
+                $captureData,
+                'purchase_units.0.payments.captures.0',
+                []
+            );
+
+            $captureStatus = $capture['status'] ?? '';
+
+            if ($captureStatus !== 'COMPLETED') {
+                \Log::warning('PayPal Capture Not Completed', [
+                    'order_id' => $orderId,
+                    'capture' => $capture,
+                ]);
+
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Your payment is not completed yet. Please contact support if the amount was charged.',
+                ], 402);
+            }
+
+            $captureId = $capture['id'] ?? null;
+
+            if (!$captureId) {
+                return response()->json([
+                    'ok' => false,
+                    'error' => 'Payment verification failed.',
+                ], 422);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 6. Check Duplicate Payment
+            |--------------------------------------------------------------------------
+            */
+
+            $existingPayment = Payment::where(
+                'paypal_transaction_id',
+                $captureId
+            )->first();
+
+            if ($existingPayment) {
+                $existingSubscription = Subscription::find(
+                    $existingPayment->subscription_id
+                );
+
+                if ($existingSubscription) {
+                    return response()->json([
+                        'ok' => true,
+                        'redirect' => route(
+                            'subscription.subsuccess',
+                            base64_encode($existingSubscription->id)
+                        ),
+                    ]);
+                }
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 7. Get Card Vault Details
+            |--------------------------------------------------------------------------
+            */
+
+            $card = data_get(
+                $captureData,
+                'payment_source.card',
+                data_get($order, 'payment_source.card', [])
+            );
+
+            $vault = data_get($card, 'attributes.vault', []);
+
+            $vaultId = ($vault['status'] ?? '') === 'VAULTED'
+                ? ($vault['id'] ?? null)
+                : null;
+
+            $vaultCustomerId = data_get($vault, 'customer.id');
+
+            /*
+            |--------------------------------------------------------------------------
+            | 8. Create Subscription and Payment
+            |--------------------------------------------------------------------------
+            */
+
+            $subscription = DB::transaction(function () use (
+                $pending,
+                $user,
+                $planPrice,
+                $capture,
+                $captureId,
+                $expectedAmount,
+                $vaultId,
+                $vaultCustomerId,
+                $card,
+                $orderId
+            ) {
+
+                $subscription = Subscription::create([
+                    'user_id' => $pending->user_id,
+                    'login_pin' => $user->login_pin,
+                    'login_pin_app' => $user->login_pin_app,
+
+                    'plan_id' => $pending->plan_id,
+                    'plan_price_id' => $pending->plan_price_id,
+
+                    // This is a card order, not a PayPal Billing Subscription ID.
+                    'paypal_subscription_id' => null,
+
+                    'paypal_plan_id' => $pending->paypal_plan_id,
+
+                    'status' => 'active',
+
+                    'start_date' => now(),
+                    'next_billing_date' => now()->addDays($planPrice->days),
+                    'last_payment_date' => now(),
+
+                    'billing_cycle' => $planPrice->payment_type,
+                    'amount' => $expectedAmount,
+                    'currency' => 'USD',
+
+                    // Do not mark automatic renewal active until recurring
+                    // billing has actually been configured.
+                    'is_auto_renew' => 1,
+
+                    'paypal_first_order_id' => $orderId,
+                    'vault_id' => $vaultId,
+                    'vault_customer_id' => $vaultCustomerId,
+
+                    'card_brand' => $card['brand'] ?? null,
+                    'card_last4' => $card['last_digits'] ?? null,
+                    'card_expiry' => $card['expiry'] ?? null,
+                ]);
+
+                Payment::create([
+                    'user_id' => $pending->user_id,
+                    'subscription_id' => $subscription->id,
+                    'paypal_transaction_id' => $captureId,
+                    'amount' => data_get($capture, 'amount.value', $expectedAmount),
+                    'currency' => data_get($capture, 'amount.currency_code', 'USD'),
+                    'status' => 'completed',
+                    'payment_date' => now(),
+                    'payment_type' => 'initial'
+                ]);
+
+                $user->update([
+                    'has_demo_plan' => 0,
+                ]);
+
+                $pending->delete();
+
+                return $subscription;
+            });
+
+            /*
+            |--------------------------------------------------------------------------
+            | 9. Sync Subscription
+            |--------------------------------------------------------------------------
+            */
+
+            try {
+                $syncSubscriptionService = new SyncSubscriptionService();
+
+                $syncSubscriptionService->syncSubscriptions(
+                    $subscription,
+                    'create'
+                );
+            } catch (\Throwable $e) {
+                \Log::error('Card Subscription Sync Failed', [
+                    'subscription_id' => $subscription->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+
+            \Log::info('PayPal Card Subscription Created', [
+                'subscription_id' => $subscription->id,
+                'order_id' => $orderId,
+                'capture_id' => $captureId,
+                'vault_id' => $vaultId,
+            ]);
+
+            return response()->json([
+                'ok' => true,
+                'redirect' => route(
+                    'subscription.subsuccess',
+                    base64_encode($subscription->id)
+                ),
+            ]);
+
+        } catch (\Throwable $e) {
+
+            \Log::error('PayPal Card Subscription Exception', [
+                'order_id' => $orderId,
+                'message' => $e->getMessage(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'ok' => false,
+                'error' => 'Unable to complete your payment. Please try again.',
+            ], 500);
+        }
     }
 }

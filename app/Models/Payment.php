@@ -21,6 +21,7 @@ class Payment extends Model
         'payment_date'
     ];
 
+
     public function user()
     {
         return $this->belongsTo(ClientUser::class, 'user_id');
