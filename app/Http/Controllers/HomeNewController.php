@@ -894,7 +894,7 @@ class HomeNewController extends Controller
 
         $domain = env('ACOMTV_DOMAIN', config('app.url'));
 
-        return view('frontend.subscribesuccess', compact(
+        return view('paypal.subscribesuccess', compact(
             'subscription',
             'user',
             'plan',

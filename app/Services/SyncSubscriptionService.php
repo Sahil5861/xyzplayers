@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\Subscription;
+use App\Models\ClientUser;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+
+
 use RuntimeException;
 use Throwable;
 
@@ -116,7 +119,7 @@ class SyncSubscriptionService
 
         $plan = $subscription->plan;
         $price = $subscription->planPrice;
-        $user = $subscription->user;
+        $user = ClientUser::where('login_pin', $subscription->login_pin)->first();
 
         $payload = [
             'action' => $action,

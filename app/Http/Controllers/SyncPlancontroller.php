@@ -487,7 +487,12 @@ class SyncPlanController extends Controller
                 $syncData['id'] = $subscriptionData['id'];
 
                 $subscription = Subscription::create($syncData);
+
             }
+            $client_user = ClientUser::where('login_pin', $subscriptionData['login_pin'])->first();
+            $client_user->update([
+                'has_demo_plan' => 0
+            ]);
 
             DB::commit();
 

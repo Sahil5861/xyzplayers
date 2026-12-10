@@ -193,7 +193,12 @@ Route::group(['namespace' => 'App\Http\Controllers'], function()
     });
 
 
-    Route::get('/paypal/checkout/{pending}', [ PayPalController::class, 'customCheckout'])->middleware('signed')->name('paypal.custom.checkout');
+    // Route::get('/paypal/checkout/{pending}', [ PayPalController::class, 'customCheckout'])->middleware('signed')->name('paypal.custom.checkout');
+    Route::get('/paypal/checkout/{planPrice}', [ PayPalController::class, 'customCheckout'])->middleware('signed')->name('paypal.custom.checkout');
+
+    Route::post('/paypal/card-order', [ PayPalController::class, 'createCardOrder'])->name('paypal.card.order');
+
+    Route::post('/paypal/card-capture', [PayPalController::class, 'captureCardSubscription'])->name('paypal.card.capture');
 
     Route::post('/paypal/card/setup-token', [PayPalController::class, 'createCardSetupToken'])->name('paypal.card.setup-token');
     Route::post('/paypal/card/payment-token', [PayPalController::class, 'createCardPaymentToken'])->name('paypal.card.payment-token');
