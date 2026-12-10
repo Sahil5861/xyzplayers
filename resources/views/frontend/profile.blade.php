@@ -430,7 +430,7 @@
                     <strong>
 
                         @if (data_get($subscription, 'next_billing_date'))
-                            {{ date('d M Y', strtotime(data_get($subscription, 'next_billing_date'))) }}
+                            {{ date('d M Y, g:i A', strtotime(data_get($subscription, 'next_billing_date'))) }}
                         @else
                             --
                         @endif

@@ -18,7 +18,7 @@
             gap: 24px;
             align-items: stretch;
         }
-f
+
         .plan-card {
             background: #fff;
             border: 1.5px solid #e5e7eb;
@@ -285,7 +285,7 @@ f
             ->sortBy(fn($type) => array_search($type, $billingOrder))
             ->values();
 
-        $defaultType = $availableTypes->contains('monthly') ? 'monthly' : $availableTypes->first();
+        $defaultType = $availableTypes->contains('one_day') ? 'one_day' : $availableTypes->first();
 
         // print_r($availableTypes);
         // echo $defaultType;
@@ -366,10 +366,8 @@ f
 
                             {{-- Price option label --}}
                             <div class="text-muted small mb-3">
-                                @if ($price->payment_type === 'monthly')
-                                    @if (count($prices) > 1)
-                                        Option {{ $loop->iteration }}
-                                    @endif
+                                @if (count($prices) > 1)
+                                    Option {{ $loop->iteration }}
                                 @endif
                             </div>
 

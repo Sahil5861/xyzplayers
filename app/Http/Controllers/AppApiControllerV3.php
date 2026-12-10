@@ -6670,7 +6670,7 @@ class AppApiControllerV3 extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $subscription = Subscription::where('user_id', $userData->id)
+        $subscription = Subscription::where('login_pin', $userData->login_pin)
             ->where('status', 'active')
             ->where('next_billing_date', '>', now())
             ->orderByDesc('next_billing_date')
